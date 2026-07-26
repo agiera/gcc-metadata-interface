@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { decode as decodeLegacyUbjson } from '@shelacek/ubjson';
-import { decodeControllerMetadata, encodeControllerMetadata } from './ubjsonEncoder';
+import {
+  controllerMetadataEqual,
+  decodeControllerMetadata,
+  encodeControllerMetadata,
+} from './ubjsonEncoder';
 
 const controllerMetadata = {
   nametag: 'HC',
@@ -37,5 +41,21 @@ describe('controller metadata UBJSON', () => {
       0x53, 0x55, 0x02, 0x48, 0x43,
       0x7d,
     ]);
+  });
+});
+
+describe('controller metadata comparison', () => {
+  it('ignores object key insertion order', () => {
+    const reordered = Object.fromEntries(Object.entries(controllerMetadata).reverse());
+
+    expect(controllerMetadataEqual(controllerMetadata, reordered)).toBe(true);
+  });
+
+  it('detects missing, extra, and changed fields', () => {
+    expect(controllerMetadataEqual(controllerMetadata, { ...controllerMetadata, name: 'Changed' })).toBe(false);
+    expect(controllerMetadataEqual(controllerMetadata, { ...controllerMetadata, extra: 'value' })).toBe(false);
+
+    const { firmware: _firmware, ...missingFirmware } = controllerMetadata;
+    expect(controllerMetadataEqual(controllerMetadata, missingFirmware)).toBe(false);
   });
 });

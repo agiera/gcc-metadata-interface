@@ -66,3 +66,16 @@ export function decodeControllerMetadata(data: Uint8Array): Record<string, strin
   const decoder = new UbjsonDecoder();
   return decoder.decode(data);
 }
+
+export function controllerMetadataEqual(
+  left: Record<string, unknown> | null,
+  right: Record<string, unknown> | null,
+): boolean {
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key]);
+}

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { decodeDisplayList, OPCODE_NAMES } from './displayList';
 import { loadFont, drawBitmapText } from './bitmapFont';
 import { loadImages, decodeRLEImage } from './rleImages';
-import { encodeControllerMetadata, decodeControllerMetadata } from './ubjsonEncoder';
+import { controllerMetadataEqual, decodeControllerMetadata, encodeControllerMetadata } from './ubjsonEncoder';
 
 const ADAPTER_VID = 0x057e;
 const ADAPTER_PID = 0x0337;
@@ -455,7 +455,7 @@ export default function App() {
             const obj = await withUsbLock(() => fetchMetadata());
             if (!cancelled) {
               const prev = lastPolledMetaRef.current;
-              if (JSON.stringify(obj) !== JSON.stringify(prev)) {
+              if (!controllerMetadataEqual(obj, prev)) {
                 applyMetadataToForm(obj);
               }
               lastPolledMetaRef.current = obj;
@@ -484,7 +484,7 @@ export default function App() {
         // Fetch current state and verify it matches our last poll (optimistic concurrency).
         const current = await fetchMetadata();
         const last = lastPolledMetaRef.current;
-        if (last !== null && JSON.stringify(current) !== JSON.stringify(last)) {
+        if (last !== null && !controllerMetadataEqual(current, last)) {
           throw new Error('Metadata changed on controller since last poll — aborting save');
         }
         const raw = encodeControllerMetadata({ nametag: metaNametag, name: metaName, pronouns: metaPronouns, slippi: metaSlippi, smashgg: metaSmashGG, parrygg: metaParryGG, firmware: metaFirmware });
@@ -505,7 +505,7 @@ export default function App() {
         // Read back from device to confirm the write landed.
         const intended = { nametag: metaNametag, name: metaName, pronouns: metaPronouns, slippi: metaSlippi, smashgg: metaSmashGG, parrygg: metaParryGG, firmware: metaFirmware };
         const readback = await fetchMetadata();
-        if (JSON.stringify(readback) !== JSON.stringify(intended)) {
+        if (!controllerMetadataEqual(readback, intended)) {
           throw new Error(`Metadata readback mismatch — device has: ${JSON.stringify(readback)}`);
         }
         lastPolledMetaRef.current = readback;
