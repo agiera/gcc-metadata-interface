@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { decodeDisplayList, OPCODE_NAMES } from './displayList';
 import { loadFont, drawBitmapText } from './bitmapFont';
 import { loadImages, decodeRLEImage } from './rleImages';
+import { encodeControllerMetadata, decodeControllerMetadata } from './ubjsonEncoder';
 
 const ADAPTER_VID = 0x057e;
 const ADAPTER_PID = 0x0337;
@@ -23,61 +24,6 @@ const METADATA_CHUNK_DATA_SIZE = METADATA_TRANSFER_SIZE - 2;
 const METADATA_MAX_BYTES = METADATA_MAX_CHUNKS * METADATA_CHUNK_DATA_SIZE;
 const START_GG_PROFILE_URL = 'https://start.gg/profile';
 const PARRY_GG_PROFILE_URL = 'https://parry.gg/';
-
-// Minimal UBJSON encoder/decoder for flat string-valued objects
-function ubjsonEncode(obj) {
-  const parts = [];
-  parts.push(0x7B); // '{'
-  const enc = new TextEncoder();
-  for (const [key, val] of Object.entries(obj)) {
-    const kBytes = enc.encode(key);
-    parts.push(0x69); // 'i' = int8 length
-    parts.push(kBytes.length & 0xFF);
-    for (const b of kBytes) parts.push(b);
-    const vBytes = enc.encode(val);
-    parts.push(0x53); // 'S'
-    if (vBytes.length < 128) {
-      parts.push(0x69);
-      parts.push(vBytes.length & 0xFF);
-    } else {
-      parts.push(0x49); // 'I' = int16
-      parts.push((vBytes.length >> 8) & 0xFF);
-      parts.push(vBytes.length & 0xFF);
-    }
-    for (const b of vBytes) parts.push(b);
-  }
-  parts.push(0x7D); // '}'
-  return new Uint8Array(parts);
-}
-
-function ubjsonDecode(buf) {
-  const dec = new TextDecoder();
-  let pos = 0;
-  function readLen() {
-    const t = buf[pos++];
-    if (t === 0x69) return buf[pos++];
-    if (t === 0x55) return buf[pos++];
-    if (t === 0x49) { const v = (buf[pos] << 8) | buf[pos + 1]; pos += 2; return v; }
-    if (t === 0x6C) { const v = (buf[pos] << 24) | (buf[pos+1] << 16) | (buf[pos+2] << 8) | buf[pos+3]; pos += 4; return v; }
-    throw new Error('Unsupported length type: 0x' + t.toString(16));
-  }
-  function readValue() {
-    const t = buf[pos++];
-    if (t === 0x53) { const len = readLen(); const s = dec.decode(buf.slice(pos, pos + len)); pos += len; return s; }
-    if (t === 0x5A) return null;
-    if (t === 0x69) return buf[pos++];
-    throw new Error('Unsupported value type: 0x' + t.toString(16));
-  }
-  if (buf[pos++] !== 0x7B) throw new Error('Expected object start');
-  const obj = {};
-  while (pos < buf.length && buf[pos] !== 0x7D) {
-    const keyLen = readLen();
-    const key = dec.decode(buf.slice(pos, pos + keyLen));
-    pos += keyLen;
-    obj[key] = readValue();
-  }
-  return obj;
-}
 
 const OPCODES = {
   BEGIN_FRAME: 0x01,
@@ -478,7 +424,7 @@ export default function App() {
     while (end > 0 && raw[end - 1] === 0) end--;
     const trimmed = raw.slice(0, end);
     try {
-      return ubjsonDecode(trimmed);
+      return decodeControllerMetadata(trimmed);
     } catch (_) {
       return { name: new TextDecoder().decode(trimmed) };
     }
@@ -541,7 +487,7 @@ export default function App() {
         if (last !== null && JSON.stringify(current) !== JSON.stringify(last)) {
           throw new Error('Metadata changed on controller since last poll — aborting save');
         }
-        const raw = ubjsonEncode({ nametag: metaNametag, name: metaName, pronouns: metaPronouns, slippi: metaSlippi, smashgg: metaSmashGG, parrygg: metaParryGG, firmware: metaFirmware });
+        const raw = encodeControllerMetadata({ nametag: metaNametag, name: metaName, pronouns: metaPronouns, slippi: metaSlippi, smashgg: metaSmashGG, parrygg: metaParryGG, firmware: metaFirmware });
         if (raw.length > METADATA_MAX_BYTES) {
           throw new Error(`Metadata too large (${raw.length}/${METADATA_MAX_BYTES} B)`);
         }
