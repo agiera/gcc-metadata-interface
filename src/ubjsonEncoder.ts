@@ -64,15 +64,20 @@ export function encodeControllerMetadata(obj: Record<string, any>): Uint8Array {
  */
 export function decodeControllerMetadata(data: Uint8Array): Record<string, string> {
   const decoder = new UbjsonDecoder();
-  return decoder.decode(data);
+  const result = decoder.decode(data);
+  // UbjsonDecoder returns undefined (rather than throwing) for empty/blank input.
+  if (result === null || typeof result !== 'object') {
+    throw new Error(`decodeControllerMetadata: decoder returned ${JSON.stringify(result)} for ${data.length}-byte input`);
+  }
+  return result as Record<string, string>;
 }
 
 export function controllerMetadataEqual(
-  left: Record<string, unknown> | null,
-  right: Record<string, unknown> | null,
+  left: Record<string, unknown> | null | undefined,
+  right: Record<string, unknown> | null | undefined,
 ): boolean {
   if (left === right) return true;
-  if (left === null || right === null) return false;
+  if (left == null || right == null) return false;
 
   const leftKeys = Object.keys(left).sort();
   const rightKeys = Object.keys(right).sort();

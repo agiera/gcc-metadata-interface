@@ -425,7 +425,8 @@ export default function App() {
     const trimmed = raw.slice(0, end);
     try {
       return decodeControllerMetadata(trimmed);
-    } catch (_) {
+    } catch (decodeErr) {
+      if (trimmed.length === 0) return {}; // blank/uninitialized metadata on the controller
       return { name: new TextDecoder().decode(trimmed) };
     }
   }
